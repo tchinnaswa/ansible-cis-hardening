@@ -1,0 +1,44 @@
+---
+# Preflight — refuse to run in dangerous configurations. This block encodes
+# the operational scars: the checks that stop a "routine hardening" job from
+# turning into a fleet-wide outage.
+
+- name: Confirm the OS is supported
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] in ['RedHat', 'Debian']
+    fail_msg: >-
+      Unsupported OS family '{{ ansible_facts['os_family'] }}'.
+      This role targets RHEL/OEL/CentOS and Ubuntu/Debian only.
+    success_msg: "OS family {{ ansible_facts['os_family'] }} supported."
+
+- name: Guard against locking SSH out — password auth off with no keys present
+  when:
+    - cis_ssh_harden
+    - cis_ssh_password_authentication == "no"
+    - not cis_audit_only
+  block:
+    - name: Check for authorized_keys on the connecting user
+      ansible.builtin.stat:
+        path: "{{ ansible_env.HOME }}/.ssh/authorized_keys"
+      register: cis_ak
+
+    - name: Fail fast if disabling password auth would strand this host
+      ansible.builtin.assert:
+        that:
+          - cis_ak.stat.exists
+          - cis_ak.stat.size | default(0) | int > 0
+        fail_msg: >-
+          Refusing to disable SSH password authentication: no populated
+          authorized_keys found for '{{ ansible_user_id }}'. Deploy keys first,
+          or set cis_ssh_password_authentication: "yes". This check exists
+          because flipping this flag fleet-wide before keys are in place is the
+          fastest way to lock yourself out of every server at once.
+
+- name: Announce run mode
+  ansible.builtin.debug:
+    msg: >-
+      cis_hardening starting —
+      mode={{ 'AUDIT-ONLY' if cis_audit_only else 'ENFORCE' }},
+      level={{ cis_level }},
+      backups={{ 'on' if (cis_backup_enabled and not cis_audit_only) else 'off' }}

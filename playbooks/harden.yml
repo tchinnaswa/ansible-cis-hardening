@@ -1,0 +1,42 @@
+---
+# =============================================================================
+# harden.yml — fleet CIS hardening with wave rollout and compliance scoring.
+#
+# This is the playbook shape used to harden a 700+ server fleet without a
+# fleet-wide outage: roll out in waves (serial), fail the wave if too many
+# hosts error (max_fail_percentage), and measure compliance before/after with
+# OpenSCAP so you can prove the 65% -> 95% story with data, not adjectives.
+#
+# Dry run first, always:
+#   ansible-playbook -i inventories/sample harden.yml --check --diff
+#   ansible-playbook -i inventories/sample harden.yml -e cis_audit_only=true
+# Then enforce, one wave at a time:
+#   ansible-playbook -i inventories/sample harden.yml
+# One slice only (e.g. just SSH), fleet-wide:
+#   ansible-playbook -i inventories/sample harden.yml --tags ssh
+# =============================================================================
+
+- name: CIS hardening — pre-scan, enforce, post-scan
+  hosts: linux_fleet
+  become: true
+
+  # Roll out in waves. 20% at a time means a bad change hits a fraction of the
+  # fleet, not all of it, before you notice and halt.
+  serial: "{{ cis_rollout_serial | default('20%') }}"
+
+  # If more than 15% of a wave fails, stop the whole run — don't march a broken
+  # change across the remaining waves.
+  max_fail_percentage: 15
+
+  roles:
+    - role: cis_hardening
+
+  post_tasks:
+    - name: Record hardening completion marker
+      ansible.builtin.copy:
+        dest: /var/log/cis_hardening.stamp
+        content: "hardened_by=ansible cis_level={{ cis_level }} at={{ ansible_date_time.iso8601 }}\n"
+        owner: root
+        group: root
+        mode: "0644"
+      when: not cis_audit_only

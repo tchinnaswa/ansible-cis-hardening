@@ -1,0 +1,4 @@
+---
+# Fleet-wide defaults applied on top of the role defaults.
+cis_backup_enabled: true
+cis_backup_dir: /var/backups/cis_hardening

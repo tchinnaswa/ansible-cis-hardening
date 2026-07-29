@@ -1,0 +1,6 @@
+---
+# Production RHEL: strictest posture, but password auth stays ON until keys are
+# confirmed deployed (the preflight guard enforces this anyway).
+cis_level: 2
+cis_ssh_permit_root_login: "no"
+cis_rollout_serial: "10%"       # smaller waves in prod

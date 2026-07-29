@@ -1,0 +1,24 @@
+---
+galaxy_info:
+  role_name: cis_hardening
+  author: Thiyagaraj Chinnaswamy
+  description: >-
+    Check-first, rollback-safe CIS benchmark hardening for RHEL/OEL and
+    Ubuntu. Every control is a toggle; SSH changes are validated with
+    `sshd -t` before reload; audit-only mode reports drift without changing
+    state. Built from fleet-scale (700+ server) production experience.
+  license: MIT
+  min_ansible_version: "2.14"
+  platforms:
+    - name: EL
+      versions: ["8", "9"]
+    - name: Ubuntu
+      versions: ["focal", "jammy"]
+  galaxy_tags:
+    - security
+    - hardening
+    - cis
+    - compliance
+    - system
+
+dependencies: []

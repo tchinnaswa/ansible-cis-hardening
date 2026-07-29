@@ -1,0 +1,42 @@
+---
+# 4.x — Logging and audit
+
+- name: Ensure auditd is installed
+  ansible.builtin.package:
+    name: "{{ 'audit' if ansible_facts['os_family'] == 'RedHat' else 'auditd' }}"
+    state: present
+  when:
+    - cis_auditd_enabled
+    - not cis_audit_only
+
+- name: Configure auditd log rotation and space policy
+  ansible.builtin.lineinfile:
+    path: /etc/audit/auditd.conf
+    regexp: "^{{ item.key }}\\s*="
+    line: "{{ item.key }} = {{ item.value }}"
+    backup: "{{ cis_backup_enabled }}"
+  loop:
+    - { key: "max_log_file", value: "{{ cis_auditd_max_log_file_mb }}" }
+    - { key: "space_left_action", value: "{{ cis_auditd_space_left_action }}" }
+  loop_control:
+    label: "{{ item.key }}"
+  when:
+    - cis_auditd_enabled
+    - not cis_audit_only
+  notify: restart auditd
+
+- name: Ensure auditd is enabled and running
+  ansible.builtin.service:
+    name: auditd
+    state: started
+    enabled: true
+  when:
+    - cis_auditd_enabled
+    - not cis_audit_only
+
+- name: (audit-only) Report auditd intent
+  ansible.builtin.debug:
+    msg: >-
+      Would ensure auditd present, running, and enabled with
+      max_log_file={{ cis_auditd_max_log_file_mb }}MB.
+  when: cis_audit_only

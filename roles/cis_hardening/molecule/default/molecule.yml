@@ -1,0 +1,56 @@
+---
+# Molecule scenario: spin the role up in Docker, converge it, then run it a
+# SECOND time and assert nothing changes. Idempotence is the single most
+# important property of production config management — a role that reports
+# changes on every run can't be trusted to run unattended across a fleet.
+
+driver:
+  name: docker
+
+platforms:
+  - name: cis-rhel9
+    image: registry.access.redhat.com/ubi9/ubi-init:latest
+    command: /usr/sbin/init
+    tmpfs:
+      - /run
+      - /tmp
+    capabilities:
+      - SYS_ADMIN
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+
+  - name: cis-ubuntu2204
+    image: geerlingguy/docker-ubuntu2204-ansible:latest
+    command: /lib/systemd/systemd
+    tmpfs:
+      - /run
+      - /tmp
+    capabilities:
+      - SYS_ADMIN
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+
+provisioner:
+  name: ansible
+  inventory:
+    host_vars:
+      cis-rhel9:
+        # keep password auth on in the test container — no keys are staged
+        cis_ssh_password_authentication: "yes"
+      cis-ubuntu2204:
+        cis_ssh_password_authentication: "yes"
+
+verifier:
+  name: ansible
+
+scenario:
+  test_sequence:
+    - dependency
+    - syntax
+    - create
+    - converge
+    - idempotence      # the crucial step — second run must report 0 changed
+    - verify
+    - destroy

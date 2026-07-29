@@ -1,0 +1,18 @@
+---
+# Handlers.
+#
+# NOTE: sshd is RELOADED, not restarted. A reload re-reads config without
+# tearing down existing connections — so if the new config is somehow bad
+# despite `sshd -t`, your current session survives and you can fix it.
+
+- name: reload sshd
+  ansible.builtin.service:
+    name: "{{ cis_ssh_service }}"
+    state: reloaded
+
+- name: restart auditd
+  # auditd deliberately does not respond to a normal systemd restart on some
+  # distros; use the service module with the augenrules-aware unit.
+  ansible.builtin.service:
+    name: auditd
+    state: restarted

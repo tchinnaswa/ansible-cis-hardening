@@ -1,0 +1,37 @@
+---
+# 1.x — Filesystem / kernel module controls
+
+- name: Disable unused filesystem kernel modules
+  ansible.builtin.copy:
+    dest: "/etc/modprobe.d/cis-{{ item }}.conf"
+    content: "install {{ item }} /bin/true\n"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ cis_disable_filesystems_effective }}"
+  when: not cis_audit_only
+  register: cis_fs_modules
+
+- name: (audit-only) Report filesystem modules that would be disabled
+  ansible.builtin.debug:
+    msg: "Would disable filesystem modules: {{ cis_disable_filesystems_effective }}"
+  when: cis_audit_only
+
+- name: Set warning banner on /etc/issue and /etc/issue.net
+  ansible.builtin.copy:
+    dest: "{{ item }}"
+    content: |
+      *****************************************************************
+      *  Authorized access only. All activity may be monitored and   *
+      *  reported. Disconnect immediately if you are not authorized.  *
+      *****************************************************************
+    owner: root
+    group: root
+    mode: "0644"
+    backup: "{{ cis_backup_enabled }}"
+  loop:
+    - /etc/issue
+    - /etc/issue.net
+  when:
+    - cis_set_login_banner
+    - not cis_audit_only

@@ -1,0 +1,107 @@
+---
+# =============================================================================
+# cis_hardening — default variables
+#
+# Design principle (learned the hard way across a 700+ server fleet):
+# every control is a toggle, defaults are conservative, and nothing that can
+# lock you out of a box is enabled by default. You opt IN to risky controls,
+# per environment, in group_vars — never role-wide.
+# =============================================================================
+
+# ---- Global safety switches -------------------------------------------------
+# When true, the role only reports drift and never changes state, regardless
+# of the individual toggles below. Pair with `--check` for a true dry run.
+cis_audit_only: false
+
+# Take a timestamped backup of every file before modifying it. Backups land in
+# cis_backup_dir so a change can always be traced and reverted.
+cis_backup_enabled: true
+cis_backup_dir: /var/backups/cis_hardening
+
+# CIS benchmark level. Level 1 = safe baseline for general-purpose servers.
+# Level 2 = stricter, can break workloads — opt in deliberately.
+cis_level: 1
+
+# ---- Section toggles (opt-out) ----------------------------------------------
+cis_section_filesystem: true      # 1.x  filesystem / module controls
+cis_section_services: true        # 2.x  remove legacy/insecure services
+cis_section_network: true         # 3.x  kernel network parameters (sysctl)
+cis_section_logging_audit: true   # 4.x  auditd / rsyslog
+cis_section_access_auth: true     # 5.x  SSH, PAM, password policy
+cis_section_maintenance: true     # 6.x  file permissions, user/group hygiene
+
+# ---- Filesystem / kernel modules (1.x) --------------------------------------
+# Disabling unused filesystems is safe on servers but occasionally a workload
+# needs one (e.g. udf for optical media). Keep the list overridable.
+cis_disable_filesystems:
+  - cramfs
+  - freevxfs
+  - jffs2
+  - hfs
+  - hfsplus
+  - squashfs   # NOTE: snapd on Ubuntu uses squashfs — auto-skipped in vars/
+  - udf
+
+# ---- Legacy services to remove (2.x) ----------------------------------------
+cis_remove_packages:
+  - telnet
+  - telnet-server
+  - rsh
+  - rsh-server
+  - ypbind
+  - ypserv
+  - tftp
+  - tftp-server
+  - talk
+  - talk-server
+
+# ---- Network sysctl hardening (3.x) -----------------------------------------
+# IP forwarding is OFF by default, but routers/containers hosts need it ON —
+# that is exactly the kind of thing that must be an override, not a default.
+cis_net_ip_forward: false
+cis_net_sysctls:
+  net.ipv4.conf.all.send_redirects: 0
+  net.ipv4.conf.default.send_redirects: 0
+  net.ipv4.conf.all.accept_source_route: 0
+  net.ipv4.conf.default.accept_source_route: 0
+  net.ipv4.conf.all.accept_redirects: 0
+  net.ipv4.conf.default.accept_redirects: 0
+  net.ipv4.conf.all.log_martians: 1
+  net.ipv4.conf.default.log_martians: 1
+  net.ipv4.icmp_echo_ignore_broadcasts: 1
+  net.ipv4.icmp_ignore_bogus_error_responses: 1
+  net.ipv4.conf.all.rp_filter: 1
+  net.ipv4.tcp_syncookies: 1
+
+# ---- SSH hardening (5.x) — highest lock-out risk, so handled carefully ------
+cis_ssh_harden: true
+cis_ssh_permit_root_login: "no"
+cis_ssh_password_authentication: "yes"   # default YES on purpose: flipping to
+                                         # 'no' before keys are confirmed is the
+                                         # classic way to lock a whole fleet out.
+cis_ssh_max_auth_tries: 4
+cis_ssh_client_alive_interval: 300
+cis_ssh_client_alive_count_max: 3
+cis_ssh_login_grace_time: 60
+cis_ssh_x11_forwarding: "no"
+cis_ssh_allow_users: []                  # empty = do not add an AllowUsers line
+
+# ---- Password / login policy (5.x) ------------------------------------------
+cis_pass_max_days: 365
+cis_pass_min_days: 1
+cis_pass_warn_age: 7
+cis_login_timeout_seconds: 900           # TMOUT — idle session logout
+
+# ---- Auditd (4.x) -----------------------------------------------------------
+cis_auditd_enabled: true
+cis_auditd_max_log_file_mb: 32
+cis_auditd_space_left_action: email
+
+# ---- Warning banner (1.x/legal) ---------------------------------------------
+cis_set_login_banner: true
+
+# ---- Rollout control (fleet scale) ------------------------------------------
+# Not consumed by the role directly — referenced by the playbook's `serial:`
+# so you roll out in waves, not all 700 boxes at once. Documented here so the
+# knob lives with the rest of the config.
+cis_rollout_serial: "20%"

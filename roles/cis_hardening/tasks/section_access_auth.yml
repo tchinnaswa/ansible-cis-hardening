@@ -1,0 +1,69 @@
+---
+# 5.x — Access, authentication, SSH
+#
+# SSH is the highest-risk section: a bad sshd_config that reloads will lock the
+# fleet out. Mitigation: write to a drop-in, VALIDATE with `sshd -t` before the
+# handler is allowed to reload, and keep a timestamped backup.
+
+- name: Ensure sshd drop-in directory exists
+  ansible.builtin.file:
+    path: /etc/ssh/sshd_config.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when:
+    - cis_ssh_harden
+    - not cis_audit_only
+
+- name: Deploy hardened SSH drop-in (validated before apply)
+  ansible.builtin.template:
+    src: sshd_cis.conf.j2
+    dest: /etc/ssh/sshd_config.d/60-cis-hardening.conf
+    owner: root
+    group: root
+    mode: "0600"
+    backup: "{{ cis_backup_enabled }}"
+    # validate runs `sshd -t` against the candidate file; if it fails, Ansible
+    # discards the change and the file is never written. No reload of a broken
+    # config, no lockout.
+    validate: "/usr/sbin/sshd -t -f %s"
+  when:
+    - cis_ssh_harden
+    - not cis_audit_only
+  notify: reload sshd
+
+- name: Set password aging policy
+  ansible.builtin.lineinfile:
+    path: /etc/login.defs
+    regexp: "^{{ item.key }}"
+    line: "{{ item.key }}\t{{ item.value }}"
+    backup: "{{ cis_backup_enabled }}"
+  loop:
+    - { key: "PASS_MAX_DAYS", value: "{{ cis_pass_max_days }}" }
+    - { key: "PASS_MIN_DAYS", value: "{{ cis_pass_min_days }}" }
+    - { key: "PASS_WARN_AGE", value: "{{ cis_pass_warn_age }}" }
+  loop_control:
+    label: "{{ item.key }}"
+  when: not cis_audit_only
+
+- name: Enforce idle session timeout (TMOUT)
+  ansible.builtin.copy:
+    dest: /etc/profile.d/cis-tmout.sh
+    content: |
+      # Managed by cis_hardening — idle shell logout
+      readonly TMOUT={{ cis_login_timeout_seconds }}
+      export TMOUT
+    owner: root
+    group: root
+    mode: "0644"
+  when: not cis_audit_only
+
+- name: (audit-only) Report SSH policy that would be applied
+  ansible.builtin.debug:
+    msg: >-
+      SSH: PermitRootLogin={{ cis_ssh_permit_root_login }},
+      PasswordAuthentication={{ cis_ssh_password_authentication }},
+      MaxAuthTries={{ cis_ssh_max_auth_tries }} — validated with `sshd -t`
+      before any reload.
+  when: cis_audit_only

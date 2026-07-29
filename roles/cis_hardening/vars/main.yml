@@ -1,0 +1,19 @@
+---
+# OS-family specifics resolved at runtime. Keeps tasks/ clean of when-ladders.
+
+# SSH service name is consistent, but package sets and paths differ by family.
+cis_ssh_service: sshd
+cis_sshd_config_path: /etc/ssh/sshd_config
+
+# On Ubuntu, snapd relies on squashfs — removing it breaks snap. Strip it from
+# the disable list so a "safe" hardening step doesn't take out the snap stack.
+cis_disable_filesystems_effective: >-
+  {{ cis_disable_filesystems
+     | difference(['squashfs'] if ansible_facts['os_family'] == 'Debian' else []) }}
+
+# Package manager niceties handled by the generic `package:` module, but the
+# audit/scap tooling package name differs.
+cis_scap_package: >-
+  {{ 'scap-security-guide'
+     if ansible_facts['os_family'] == 'RedHat'
+     else 'ssg-debderived' }}

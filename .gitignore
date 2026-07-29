@@ -1,0 +1,5 @@
+*.retry
+scan_reports/
+*.pyc
+__pycache__/
+.molecule/

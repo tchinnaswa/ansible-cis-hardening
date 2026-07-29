@@ -1,0 +1,52 @@
+---
+# =============================================================================
+# cis_hardening — task orchestration
+#
+# Order matters: preflight -> backup -> sections. Every section is include_-
+# guarded by its toggle AND tagged, so an operator can run one slice
+# (e.g. --tags ssh) against the fleet without touching anything else.
+# =============================================================================
+
+- name: Preflight assertions
+  ansible.builtin.import_tasks: preflight.yml
+  tags: [always]
+
+- name: Prepare backup directory
+  ansible.builtin.file:
+    path: "{{ cis_backup_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  when: cis_backup_enabled and not cis_audit_only
+  tags: [always]
+
+- name: Filesystem and kernel-module controls (1.x)
+  ansible.builtin.import_tasks: section_filesystem.yml
+  when: cis_section_filesystem
+  tags: [filesystem, section1]
+
+- name: Remove legacy and insecure services (2.x)
+  ansible.builtin.import_tasks: section_services.yml
+  when: cis_section_services
+  tags: [services, section2]
+
+- name: Network kernel parameter hardening (3.x)
+  ansible.builtin.import_tasks: section_network.yml
+  when: cis_section_network
+  tags: [network, sysctl, section3]
+
+- name: Logging and audit (4.x)
+  ansible.builtin.import_tasks: section_logging_audit.yml
+  when: cis_section_logging_audit
+  tags: [audit, logging, section4]
+
+- name: Access, authentication, and SSH (5.x)
+  ansible.builtin.import_tasks: section_access_auth.yml
+  when: cis_section_access_auth
+  tags: [access, ssh, auth, section5]
+
+- name: System maintenance and permissions (6.x)
+  ansible.builtin.import_tasks: section_maintenance.yml
+  when: cis_section_maintenance
+  tags: [maintenance, permissions, section6]

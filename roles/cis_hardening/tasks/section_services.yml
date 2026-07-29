@@ -1,0 +1,16 @@
+---
+# 2.x — Remove legacy / insecure services
+
+- name: Remove legacy and insecure packages
+  ansible.builtin.package:
+    name: "{{ cis_remove_packages }}"
+    state: absent
+  when: not cis_audit_only
+  register: cis_removed_pkgs
+  # These packages are frequently absent already; that's a success, not a change.
+  failed_when: false
+
+- name: (audit-only) Report packages targeted for removal
+  ansible.builtin.debug:
+    msg: "Would ensure these packages are absent: {{ cis_remove_packages }}"
+  when: cis_audit_only

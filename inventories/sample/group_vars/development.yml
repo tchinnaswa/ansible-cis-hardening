@@ -1,0 +1,5 @@
+---
+# Dev: level 1 baseline, larger waves, X11 allowed for GUI debugging.
+cis_level: 1
+cis_ssh_x11_forwarding: "yes"
+cis_rollout_serial: "50%"

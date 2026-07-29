@@ -1,0 +1,51 @@
+---
+# =============================================================================
+# compliance_scan.yml — run an OpenSCAP CIS scan and pull back the reports.
+#
+# Run this BEFORE and AFTER harden.yml to produce the compliance delta. The
+# HTML report per host lands in ./scan_reports/ on the control node.
+#
+#   ansible-playbook -i inventories/sample compliance_scan.yml -e scan_phase=before
+#   ansible-playbook -i inventories/sample harden.yml
+#   ansible-playbook -i inventories/sample compliance_scan.yml -e scan_phase=after
+# =============================================================================
+
+- name: OpenSCAP CIS compliance scan
+  hosts: linux_fleet
+  become: true
+  vars:
+    scan_phase: adhoc
+    scap_profile: "xccdf_org.ssgproject.content_profile_cis"
+    scap_datastream_rhel: "/usr/share/xml/scap/ssg/content/ssg-rhel9-ds.xml"
+    scap_datastream_ubuntu: "/usr/share/xml/scap/ssg/content/ssg-ubuntu2204-ds.xml"
+
+  tasks:
+    - name: Install OpenSCAP scanner and content
+      ansible.builtin.package:
+        name:
+          - openscap-scanner
+          - "{{ 'scap-security-guide' if ansible_facts['os_family'] == 'RedHat' else 'ssg-debderived' }}"
+        state: present
+
+    - name: Select datastream for this OS family
+      ansible.builtin.set_fact:
+        scap_ds: "{{ scap_datastream_rhel if ansible_facts['os_family'] == 'RedHat' else scap_datastream_ubuntu }}"
+
+    - name: Run OpenSCAP evaluation
+      ansible.builtin.command:
+        cmd: >-
+          oscap xccdf eval
+          --profile {{ scap_profile }}
+          --results /tmp/cis-{{ scan_phase }}-results.xml
+          --report /tmp/cis-{{ scan_phase }}-report.html
+          {{ scap_ds }}
+      # oscap exits non-zero when rules fail — that's data, not an error.
+      register: oscap_run
+      failed_when: oscap_run.rc not in [0, 2]
+      changed_when: false
+
+    - name: Fetch HTML report to the control node
+      ansible.builtin.fetch:
+        src: "/tmp/cis-{{ scan_phase }}-report.html"
+        dest: "scan_reports/{{ inventory_hostname }}-{{ scan_phase }}.html"
+        flat: true

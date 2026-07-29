@@ -1,0 +1,37 @@
+---
+# Verify the controls actually took effect.
+- name: Verify
+  hosts: all
+  become: true
+  tasks:
+    - name: sshd config is valid after our drop-in
+      ansible.builtin.command: sshd -t
+      changed_when: false
+
+    - name: CIS sysctl file exists
+      ansible.builtin.stat:
+        path: /etc/sysctl.d/60-cis-hardening.conf
+      register: sysctl_file
+
+    - name: Assert sysctl hardening present
+      ansible.builtin.assert:
+        that: sysctl_file.stat.exists
+        fail_msg: "CIS sysctl drop-in was not created"
+
+    - name: tcp_syncookies is enabled
+      ansible.builtin.command: sysctl -n net.ipv4.tcp_syncookies
+      register: syncookies
+      changed_when: false
+
+    - name: Assert syncookies on
+      ansible.builtin.assert:
+        that: syncookies.stdout == "1"
+
+    - name: shadow file is locked down
+      ansible.builtin.stat:
+        path: /etc/shadow
+      register: shadow
+
+    - name: Assert shadow mode 0000
+      ansible.builtin.assert:
+        that: shadow.stat.mode == "0000"
